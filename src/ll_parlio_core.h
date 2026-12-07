@@ -76,18 +76,33 @@ esp_err_t parlio_group_free( parlio_group_cfg_t *cfg );
 
 // ---- PARLIO Peripheral Manager integration -------------------------
 
-// Resolved bus type token for periman.
-// ESP32_BUS_TYPE_PARLIO_TX is not defined in any released
-// arduino-esp32 version (confirmed through 3.3.12).
-// NOTE: periman bus types are enum constants, not macros, so the
-// #ifdef below can never see one.  When upstream adds the type, replace
-// these tests with an ESP_ARDUINO_VERSION_VAL() check against the first
-// release that contains it (and test the dedicated path on hardware).
-#ifdef ESP32_BUS_TYPE_PARLIO_TX
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_PARLIO_TX
+// The Peripheral Manager bus type used for PARLIO pins.
+//
+// arduino-esp32 4.0.0 added ESP32_BUS_TYPE_PARLIO_TX (and _RX); 3.x, through
+// 3.3.13, does not have it, so there the GPIO bus type is used (no deinit callback, so a
+// takeover of a PARLIO strip's pin is not detected). The preprocessor cannot see an enum
+// constant, so the choice is made by core version.
+//
+// NOTE: the 4.0.0 alpha and RC pre-releases report ESP_ARDUINO_VERSION 4.0.0 but do
+// not have the type, so the PARLIO classes do not compile on them (an undeclared
+// ESP32_BUS_TYPE_PARLIO_TX). They are not supported cores. Use 3.x or the 4.0.0 release.
+#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL( 4, 0, 0 )
+static inline peripheral_bus_type_t ll_parlio_bus_type() {
+    return ESP32_BUS_TYPE_PARLIO_TX;
+}
+static inline bool ll_parlio_has_bus_type() {
+    return true;
+}
 #else
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_GPIO
+static inline peripheral_bus_type_t ll_parlio_bus_type() {
+    return ESP32_BUS_TYPE_GPIO;
+}
+static inline bool ll_parlio_has_bus_type() {
+    return false;
+}
 #endif
+
+#define LL_PARLIO_BUS_TYPE  ll_parlio_bus_type()
 
 // Returns the bus handle to pass to perimanSetPinBus().
 //
@@ -100,17 +115,12 @@ esp_err_t parlio_group_free( parlio_group_cfg_t *cfg );
 // need to register any deinit callback at all — which prevents LiteLED
 // from overwriting the GPIO layer's own gpioDetachBus callback.
 static inline void *ll_parlio_bus_handle( parlio_tx_unit_handle_t chan ) {
-    #ifdef ESP32_BUS_TYPE_PARLIO_TX
-    return ( void * )chan;
-    #else
-    ( void )chan;
-    return NULL;
-    #endif
+    return ll_parlio_has_bus_type() ? ( void * )chan : NULL;
 }
 
 // Maximum number of concurrently active PARLIO TX instances tracked
 // by the deinit registry.  Only used on the dedicated-type path.
-// Current hardware: ESP32-C6 / H2 = 1, ESP32-P4 = 2.  4 is a safe ceiling.
+// Current hardware: ESP32-C6, H2 and P4 each have one PARLIO TX unit (SOC_PARLIO_TX_UNITS_PER_GROUP = 1).  4 is a safe ceiling.
 #define LL_PARLIO_MAX_INSTANCES  4
 
 // Called from begin() after a successful perimanSetPinBus().
