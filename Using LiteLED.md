@@ -146,7 +146,7 @@
   - [RGBW Strip with Auto White](#rgbw-strip-with-auto-white)
   - [Large Array with PSRAM](#large-array-with-psram)
   - [High-Performance with DMA](#high-performance-with-dma)
-- [Version History](#version-history)
+
 
 <!-- TOC end -->
 
@@ -284,7 +284,7 @@ Because encoding is performed inside a callback, there is **no pre-allocated bit
 ### When to Choose LiteLED
 
 - Your target SoC does not have PARLIO (`SOC_PARLIO_SUPPORTED` is absent)
-- You need more than one independent strip and your SoC has only one PARLIO TX unit (e.g., ESP32-C6)
+- You need more than one independent strip and your SoC has only one PARLIO TX unit (the ESP32-C5, ESP32-C6, ESP32-H2 and ESP32-P4 each have one)
 - You want to mix RMT strips with PARLIO strips in the same application
 - You prefer the smallest possible pre-allocated heap footprint per strip
 
@@ -351,12 +351,12 @@ If you're curious about how the library is structured internally, see `LiteLED A
 
 `LiteLEDpio` drives LED strips through the ESP32 **PARLIO** (Parallel IO) TX peripheral with **GDMA** (General DMA). When `show()` is called, the entire LED waveform is **pre-encoded** into a DMA bitstream buffer — each input byte expands to 24 DMA bytes (8 bits × 3 sample bytes per bit), with a reset tail appended — and a single GDMA transfer streams that buffer to the PARLIO TX unit. The CPU is not involved once transmission starts; there is no interrupt service routine.
 
-The API is deliberately identical to `LiteLED`. Switching between the RMT and PARLIO driver requires changing only the class name in the type declaration.
+The API is identical to `LiteLED`. Switching between the RMT and PARLIO driver requires changing only the class name in the type declaration.
 
 ### Availability and Limits
 
-- **SoC support:** Only on SoCs where `SOC_PARLIO_SUPPORTED` is defined (ESP32-C6, ESP32-H2, ESP32-P4, and later parts). The class is conditionally compiled out on unsupported targets.
-- **Maximum instances:** 1 active `LiteLEDpio` (or `LiteLEDpioGroup`) per PARLIO TX unit. On ESP32-C6 and ESP32-H2 there is one PARLIO TX unit, so only one PARLIO instance can be active at a time. Combine with `LiteLED` RMT instances for additional independent strips.
+- **SoC support:** Only on SoCs where `SOC_PARLIO_SUPPORTED` is defined (ESP32-C5, ESP32-C6, ESP32-H2, ESP32-P4, and later parts). The class is conditionally compiled out on unsupported targets.
+- **Maximum instances:** 1 active `LiteLEDpio` (or `LiteLEDpioGroup`) per PARLIO TX unit. The ESP32-C5, ESP32-C6, ESP32-H2 and ESP32-P4 each have one PARLIO TX unit (the P4 data sheet describes one TX unit and one RX unit), so only one PARLIO instance can be active at a time; a second `begin()` fails with `ESP_ERR_NOT_FOUND`. Combine with `LiteLED` RMT instances for additional independent strips.
 - **DMA control:** PARLIO always uses GDMA — there is no DMA on/off flag.
 - **Interrupt priority:** No ISR during transmission — no priority parameter.
 - **RGBW support:** Identical to `LiteLED`: pass `true` for the `rgbw` constructor argument and use an RGBW-capable `led_strip_type_t`.
@@ -434,7 +434,7 @@ LiteLEDpio myStrip(LED_STRIP_WS2812, false);  // PARLIO driver — identical API
 
 ### How It Works
 
-`LiteLEDpioGroup` drives up to 8 independent LED strips from a **single PARLIO TX unit** by multiplexing each strip onto one bit-lane of the PARLIO data bus. Each strip's colour data is stored in a private per-lane pixel buffer, accessible via a `LiteLEDpioLane` handle returned by `addStrip()`.
+`LiteLEDpioGroup` drives up to 8 independent LED strips from a **single PARLIO TX unit** by placing each strip onto one bit-lane of the PARLIO data bus. Each strip's colour data is stored in a private per-lane pixel buffer, accessible via a `LiteLEDpioLane` handle returned by `addStrip()`.
 
 When `show()` is called, LiteLED encodes all lanes' pixel buffers into a **single shared DMA bitstream buffer** — each lane's signal occupies one bit position in every DMA byte — then issues one GDMA transfer that updates all strips simultaneously.
 
@@ -445,10 +445,31 @@ The critical consequence: **every `show()` transmits all lanes.** There is no pe
 ### Availability and Limits
 
 - **SoC support:** `SOC_PARLIO_SUPPORTED` only (same as `LiteLEDpio`)
-- **Maximum lanes:** `PARLIO_TX_UNIT_MAX_DATA_WIDTH` — 8 on ESP32-C6 / ESP32-H2, 16 on ESP32-P4
+- **Maximum lanes:** 8 (`LL_PARLIO_MAX_LANES`). LiteLED drives the PARLIO TX unit 8 bits wide, one lane per bit, on every SoC. The hardware is wider on some SoCs (see *PARLIO hardware by SoC* below); the extra lines are not used.
 - **Shared constraints:** All strips in a group must share the same `led_strip_type_t`, strip length, and RGBW flag
-- **One active group:** Only one `LiteLEDpioGroup` (or `LiteLEDpio`) can be active at a time on C6/H2
+- **One active group:** Only one `LiteLEDpioGroup` (or `LiteLEDpio`) can be active at a time on the C5, C6, H2 and P4
 - **DMA buffer:** One shared buffer regardless of lane count; size depends on strip length only
+
+### PARLIO hardware by SoC
+
+| SoC | PARLIO <br>TX units | TX data width <br>(hardware) | Lanes LiteLED<br>drives | RMT TX <br>channels |
+|:---|:---:|:---:|:---:|:---:|
+| ESP32-C5 | 1 | 8 | 8 | 2 |
+| ESP32-C6 | 1 | 16 | 8 | 2 |
+| ESP32-H2 | 1 | 8 | 8 | 2 |
+| ESP32-P4 | 1 | 16 | 8 | 4 |
+
+(Values from the arduino-esp32 3.3.11 `soc_caps.h` for each chip. The ESP32, ESP32-S2, ESP32-S3, ESP32-C2, ESP32-C3 and ESP32-C61 have no PARLIO peripheral.)
+
+- Each PARLIO unit has one TX and one RX unit. LiteLED uses only the TX unit and leaves the PARLIO clock and valid pins unconnected, so every lane is a plain data pin.
+- On the ESP32-C5, ESP32-C6 and ESP32-H2 the RMT driver has only two TX channels, so a `LiteLEDpioGroup` is the way to drive more than two strips on those SoCs.
+- A 16-lane group (16-bit PARLIO on the C6 and P4) is not implemented yet.
+
+#### Pins available for lanes
+
+A group uses one GPIO per strip added with `addStrip()`. The other lanes of the PARLIO unit are not connected to any pin, and those pins stay available for other uses. Lane numbers and GPIO numbers are independent: any lane can be given any GPIO.
+
+The number of strips you can run is therefore set by the free pins on your board, not by the width of the PARLIO unit. Pins used by the flash, the USB port, the serial console or a debugger, and the strapping pins (sampled at reset) may not be free; see the data sheet for your SoC and the pin definitions of your board.
 
 ### When to Choose LiteLEDpioGroup
 
@@ -526,7 +547,7 @@ public:
 | Max concurrent strips | Up to 8 (one per RMT channel) | 1 per PARLIO TX unit | Up to 8 lanes per PARLIO TX unit |
 | Strips share type / length? | No — each independent | No — single strip | Yes — all lanes must match |
 | Encoding method | On-the-fly in RMT callback | Pre-encoded to DMA bitstream | Pre-encoded, all lanes merged |
-| DMA buffer | None (optional RMT DMA) | Per-instance (~72 B/LED RGB) | One shared buffer (~72 B/LED RGB, any lane count) |
+| DMA buffer | None (optional RMT DMA) | Per-instance (~72 B/LED RGB) | One shared buffer <br>(~72 B/LED RGB, any lane count) |
 | CPU overhead during transmit | Interrupt callback | None (GDMA) | None (GDMA) |
 | Interrupt priority config | Yes (core v3.2.0+) | Not applicable | Not applicable |
 | DMA enable/disable | `DMA_ON` / `DMA_OFF` | Always GDMA, no flag | Always GDMA, no flag |
@@ -534,7 +555,7 @@ public:
 | PSRAM for pixel buffer | Yes | Yes | Yes (per-lane) |
 | PSRAM for DMA buffer | No | No | No |
 | RGBW support | Yes | Yes | Yes |
-| API compatibility | — | Identical to `LiteLED` | `LiteLEDpioLane` API identical to `LiteLED` |
+| API compatibility | — | Identical to `LiteLED` | `LiteLEDpioLane` API <br>identical to `LiteLED` |
 
 ---
 
@@ -603,11 +624,11 @@ Specifies the byte order for transmitting colour data to LEDs. Most WS2812 strip
 | LED part | Type | Note |
 |---|---|---|
 | WS2812, WS2812B (older parts) | `LED_STRIP_WS2812` | GRB. Reset is 50 µs (RMT) |
-| WS2812B V6 / V7, WS2811, WS2813, WS2815 (WS2814 is not supported: it sends white first) | `LED_STRIP_WS281XV7` | WorldSemi timing; reset 400 µs. RGB parts: `setOrder( ORDER_RGB )` |
+| WS2812B V6 / V7, WS2811, WS2813, <br>WS2815 (WS2814 is not supported) | `LED_STRIP_WS281XV7` | WorldSemi timing; reset 400 µs. <br>for RGB parts, use: `setOrder( ORDER_RGB )` |
 | WS2812 with RGB colour order | `LED_STRIP_WS2812_RGB` | |
-| SK6812, SK6812 RGBW | `LED_STRIP_SK6812` | Timing within the data sheet. `LED_STRIP_WS281XV7` is also within the SK6812 limits |
+| SK6812, SK6812 RGBW | `LED_STRIP_SK6812` | Timing within the data sheet. <br>`LED_STRIP_WS281XV7` is also within the SK6812 limits |
 | SM16703 | `LED_STRIP_SM16703` | Within the data sheet limits (RMT and PARLIO) |
-| APA106 | `LED_STRIP_APA106R2` | Data sheet timing for both drivers. `LED_STRIP_APA106` is unchanged: its RMT timing is within tolerance but its PARLIO timing is not |
+| APA106 | `LED_STRIP_APA106R2` | Data sheet timing for both drivers. <br>`LED_STRIP_APA106` is unchanged: its RMT <br>timing is within tolerance but its PARLIO timing is not |
 | Anything else | `LED_STRIP_CUSTOM` | See [Custom LED Timing](#custom-led-timing) |
 
 ---
@@ -1032,7 +1053,7 @@ template<uint8_t LANE>
 LiteLEDpioLane &addStrip(uint8_t gpio);
 ```
 
-Assigns the strip to `LANE` specifically. `LANE` is verified against `PARLIO_TX_UNIT_MAX_DATA_WIDTH` at compile time via `static_assert`.
+Assigns the strip to `LANE` specifically. `LANE` is verified against `LL_PARLIO_MAX_LANES` (8, so lanes 0 to 7) at compile time via `static_assert`.
 
 Both forms give equal freedom to choose any GPIO pin for the strip. The explicit form additionally guarantees:
 
@@ -1491,7 +1512,9 @@ esp_err_t setOrder(color_order_t led_order = ORDER_GRB);
 
 **Description:**
 
-Overrides the default colour order for the LED strip type. Useful for LED strips that don't match standard specifications. Takes effect after the next `show()` call and remains in effect until another `setOrder()` or `resetOrder()` is called. Can be called any time after the object is declared.
+Overrides the default colour order of the LED type for **this strip only**: the `LiteLED` or `LiteLEDpio` object it is called on, or the one `LiteLEDpioLane` of a group. Other strips, of the same type or not, and the other lanes of a group keep their own order. Useful for LED strips that don't match standard specifications. It applies to pixels set after the call (pixels already in the buffer are not reordered; set them again), and it remains in effect for that strip, across `begin()` calls, until another `setOrder()` or `resetOrder()` is called. Can be called any time after the object is declared.
+
+**Breaking change in v3.4.0:** before v3.4.0 one setting applied to every strip. A sketch that called `setOrder()` once and relied on it for all its strips must now call it on each strip.
 
 **Example:**
 
@@ -1513,7 +1536,7 @@ esp_err_t resetOrder();
 
 **Returns:** `ESP_OK` on success
 
-Takes effect after the next `show()` call and remains in effect until another `setOrder()` or `resetOrder()` is called. Can be called any time after the object is declared.
+Applies to this strip only (or lane only), to pixels set after the call, and remains in effect until the next `setOrder()`. Can be called any time after the object is declared.
 
 **Example:**
 
@@ -1607,7 +1630,8 @@ Queries the ESP32 Peripheral Manager to check whether the given GPIO is free.
 ```cpp
 if (LiteLED::isGpioAvailable(14)) {
     strip.begin(14, 60);
-} else {
+}
+else {
     Serial.println("GPIO 14 is already in use");
 }
 ```
@@ -1623,7 +1647,7 @@ if (LiteLED::isGpioAvailable(14)) {
 static uint8_t getActiveInstanceCount();
 ```
 
-Returns the number of currently active instances for that driver class. For `LiteLEDpio` the count includes `LiteLEDpioGroup` groups. An instance stops being active when it is freed or when another peripheral takes its pin and the Peripheral Manager invalidates it (arduino-esp32 cores that have no PARLIO bus type cannot report that for PARLIO strips).
+Returns the number of currently active instances for that driver class. For `LiteLEDpio` the count includes `LiteLEDpioGroup` groups. An instance stops being active when it is freed or when another peripheral takes its pin and the Peripheral Manager invalidates it (arduino-esp32 cores without a PARLIO bus type, which is every 3.x release and the 4.0.0 pre-releases, cannot report that for PARLIO strips; 4.0.0 and later can).
 
 **Example:**
 
@@ -1801,7 +1825,7 @@ The PARLIO driver offers two multi-display strategies with different trade-offs.
 
 **Independent strips — mix `LiteLEDpio` with `LiteLED`**
 
-On SoCs with one PARLIO TX unit (ESP32-C6, ESP32-H2), one `LiteLEDpio` instance can run alongside up to the SoC's RMT channel limit of `LiteLED` instances. Each strip is fully independent — different LED types, lengths, and update timing are all fine.
+On SoCs with one PARLIO TX unit (ESP32-C5, ESP32-C6, ESP32-H2, ESP32-P4), one `LiteLEDpio` instance can run alongside up to the SoC's RMT channel limit of `LiteLED` instances. Each strip is fully independent — different LED types, lengths, and update timing are all fine.
 
 ```cpp
 LiteLEDpio parlioStrip(LED_STRIP_WS2812, false);  // PARLIO TX unit
@@ -2024,14 +2048,14 @@ Use these for compile-time numeric comparisons:
 A string literal of the form `"MAJOR.MINOR.PATCH"` constructed from the three component macros above.
 
 ```cpp
-#define LITELED_VERSION_STR  "3.3.1"   // (constructed via macro concatenation)
+#define LITELED_VERSION_STR  "3.4.0"   // (constructed via macro concatenation)
 ```
 
 **Example:**
 
 ```cpp
 Serial.printf("LiteLED version: %s\n", LITELED_VERSION_STR);
-// prints: LiteLED version: 3.3.1
+// prints: LiteLED version: 3.4.0
 ```
 
 This string also appears as the first line of every `_debug_dump` verbose log report.
@@ -2047,7 +2071,7 @@ A single integer encoding the full version as `MAJOR * 10000 + MINOR * 100 + PAT
 #define LITELED_VERSION  ( LITELED_VERSION_MAJOR * 10000 + LITELED_VERSION_MINOR * 100 + LITELED_VERSION_PATCH )
 ```
 
-For version 3.3.1 this evaluates to `30301`. Useful for runtime numeric comparisons:
+For version 3.4.0 this evaluates to `30400`. Useful for runtime numeric comparisons:
 
 ```cpp
 if (LITELED_VERSION < 30200) {
@@ -2163,7 +2187,8 @@ void setup() {
     // Query interrupt priority support at compile time
     if (LiteLED_Utils::isPrioritySupported()) {
         Serial.println("This core version supports interrupt priority setting");
-    } else {
+    }
+    else {
         Serial.println("This core version uses default interrupt priority");
     }
     
@@ -2172,7 +2197,8 @@ void setup() {
     if (LiteLED_Utils::isPrioritySupported()) {
         // Set custom priority on supported cores
         strip.begin(14, 100, DMA_OFF, PRIORITY_HIGH, PSRAM_AUTO);
-    } else {
+    }
+    else {
         // Priority parameter is ignored on older cores (uses default)
         strip.begin(14, 100, DMA_OFF, PRIORITY_DEFAULT, PSRAM_AUTO);
     }
@@ -2764,7 +2790,8 @@ void setup() {
         // Set all LEDs to blue at 50% brightness
         strip.brightness(128);
         strip.fill(0x0000FF, true);
-    } else {
+    }
+    else {
         Serial.println("Failed to initialize LED strip");
     }
 }
@@ -2790,7 +2817,8 @@ void rampBrightness(LiteLED &strip, uint8_t target, uint8_t step = 1) {
             strip.brightness(b, true);
             delay(10);
         }
-    } else {
+    } 
+    else {
         for (uint8_t b = current; b >= target; b -= step) {
             strip.brightness(b, true);
             delay(10);
@@ -3022,47 +3050,5 @@ void loop() {
 ```
 
 ---
-
-<a name="version-history"></a>
-# Version History
-
-**v3.3.1**
-- Fixed: `LED_STRIP_SK6812` sends its v3.2.0 timing again (T0H 300, T0L 900, T1H 900, T1L 300 ns, reset 210 µs). v3.3.0 changed it to a 1-bit of 600/400 ns and a 90 µs reset, which is shorter than the data sheet's 1.2 µs minimum bit period. The type now has its own timing constants and no longer borrows from SM16703.
-- Added the `LED_STRIP_APA106R2` LED type: the APA106 data sheet timing (350/1360/1360/350 ns, reset 50 µs) for the RMT and PARLIO drivers. `LED_STRIP_APA106` is unchanged.
-- Policy: the timing of an existing LED type does not change. A data sheet correction is a new type with `R2` appended.
-- Fixed: when another peripheral took a strip's pin, the Peripheral Manager callback marked the strip invalid but the RMT channel or PARLIO unit stayed allocated. Calling `begin()` again on the same object, or deleting it, now releases the hardware, so repeated takeovers no longer exhaust the RMT channels or the PARLIO unit. A strip no longer clears a pin that another peripheral now owns when it is freed.
-- Fixed: `LiteLEDpio::getActiveInstanceCount()` always returned 0. It now counts valid `LiteLEDpio` strips and `LiteLEDpioGroup` groups.
-
-**v3.3.0**
-- Added the `LED_STRIP_WS281XV7` LED type for the WorldSemi WS281x family, using the timing from the WS2812B V7 data sheet. Works with `LiteLED`, `LiteLEDpio` and `LiteLEDpioGroup`.
-- Added the `ws281xv7` example sketch.
-- Added custom LED timing: `LED_STRIP_CUSTOM`, `ll_custom_timing_t`, and constructors `LiteLED( timing, order, rgbw )` and `LiteLEDpio( timing, order, rgbw )`.
-- RMT: user timing in ns, rounded to the nearest tick of a per-strip resolution (default 40 MHz, 25 ns).
-- PARLIO: the clock and samples per bit are chosen automatically to meet `parlio_tolerance_ns`. Not supported by `LiteLEDpioGroup`.
-- Added the `custom_timing` example sketch.
-
-**v3.2.0**
-- Remediated breaking changes introduced by esp-idf v6.
-- Added version macros: `LITELED_VERSION_MAJOR`, `LITELED_VERSION_MINOR`, `LITELED_VERSION_PATCH`, `LITELED_VERSION_STR`, `LITELED_VERSION`.
-- Debug dump reports (`_debug_dump`) now print the LiteLED version as the first line.
-
-**v3.1.0**
-- Added support for using the ESP32 PARLIO peripheral as the driver.
-- Added `LiteLEDpio` class: 
-    - PARLIO-backed single-strip LED driver for SoCs with a PARLIO peripheral
-- Added `LiteLEDpioGroup` and `LiteLEDpioLane` classes:
-    - drive up to 8 independent strips simultaneously from one PARLIO TX unit; 
-    - single `show()` transmits all lanes in lock-step via one GDMA transfer
-- API-identical to `LiteLED`; 
-    - for single-strip LEDs, switch between RMT and PARLIO driver with one type declaration
-- Added `multi_strip_parlio` example sketch
-
-
-**v3.0.1**
-- Bug fixes.
-
-**v3.0.0**
-- Initial release for LiteLED library version 3.0.0.
-
 
 <!-- EOF -->
