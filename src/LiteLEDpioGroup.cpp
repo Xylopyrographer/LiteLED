@@ -193,11 +193,11 @@ LiteLEDpioLane &LiteLEDpioGroup::_addStrip( uint8_t lane_idx, uint8_t gpio ) {
         log_e( "LiteLEDpioGroup::addStrip: cannot add strips after begin() — ignored" );
         return _null_lane;
     }
-    if ( lane_idx >= PARLIO_TX_UNIT_MAX_DATA_WIDTH ) {
+    if ( lane_idx >= LL_PARLIO_MAX_LANES ) {
         // Should not be reachable from the template (caught at compile time),
         // but guards the non-template sequential path.
         log_e( "LiteLEDpioGroup::addStrip: lane %u >= max (%d) — ignored",
-               lane_idx, PARLIO_TX_UNIT_MAX_DATA_WIDTH );
+               lane_idx, LL_PARLIO_MAX_LANES );
         return _null_lane;
     }
     if ( _groupCfg.lanes[ lane_idx ].assigned ) {
@@ -234,13 +234,13 @@ LiteLEDpioLane &LiteLEDpioGroup::_addStrip( uint8_t lane_idx, uint8_t gpio ) {
 // addStrip — sequential: assigns the next available lane
 // -------------------------------------------------------------------------
 LiteLEDpioLane &LiteLEDpioGroup::addStrip( uint8_t gpio ) {
-    for ( uint8_t n = 0; n < PARLIO_TX_UNIT_MAX_DATA_WIDTH; n++ ) {
+    for ( uint8_t n = 0; n < LL_PARLIO_MAX_LANES; n++ ) {
         if ( !_groupCfg.lanes[ n ].assigned ) {
             return _addStrip( n, gpio );
         }
     }
     log_e( "LiteLEDpioGroup::addStrip: all %d lanes assigned — ignored",
-           PARLIO_TX_UNIT_MAX_DATA_WIDTH );
+           LL_PARLIO_MAX_LANES );
     return _null_lane;
 }
 
