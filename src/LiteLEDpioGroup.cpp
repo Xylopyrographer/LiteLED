@@ -32,15 +32,6 @@ extern "C" {
 #if SOC_PARLIO_SUPPORTED
 #include "llparlio.h"
 
-// -------------------------------------------------------------------------
-// Peripheral Manager bus type
-// -------------------------------------------------------------------------
-#ifdef ESP32_BUS_TYPE_PARLIO_TX
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_PARLIO_TX
-#else
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_GPIO
-#endif
-
 // ==========================================================================
 // LiteLEDpioLane — implementation
 // ==========================================================================

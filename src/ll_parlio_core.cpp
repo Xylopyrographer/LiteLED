@@ -12,9 +12,8 @@
 #include <string.h>
 
 // -------------------------------------------------------------------------
-// Peripheral Manager PARLIO bus type — defined in ll_parlio_core.h
-// (LL_PARLIO_BUS_TYPE resolves to ESP32_BUS_TYPE_PARLIO_TX when available,
-//  falling back to ESP32_BUS_TYPE_GPIO on all current arduino-esp32 releases.)
+// Peripheral Manager PARLIO bus type — see ll_parlio_bus_type() in ll_parlio_core.h
+// (ESP32_BUS_TYPE_PARLIO_TX on arduino-esp32 4.0.0 and later, else ESP32_BUS_TYPE_GPIO).
 // -------------------------------------------------------------------------
 // Utility macros — identical names to ll_strip_core.h so they read naturally
 #define PIO_COLOR_SIZE( strip ) ( 3 + ( (strip)->is_rgbw != 0 ) )
@@ -609,26 +608,23 @@ bool ll_parlio_deinit_cb( void *bus_handle ) {
 //
 // Public wrappers called by LiteLEDpio / LiteLEDpioGroup.
 //
-// When ESP32_BUS_TYPE_PARLIO_TX is available (dedicated bus type):
+// When the core has a dedicated PARLIO TX bus type (arduino-esp32 4.0.0 and later, chosen at compile time):
 //   begin() registers the deinit callback with periman (idempotent) and
 //   adds chan → valid_flag to our instance registry so the callback can
 //   mark the instance invalid if periman forcibly reassigns the GPIO.
 //   end() removes the registry entry as a cleanup safety net.
 //
-// When falling back to ESP32_BUS_TYPE_GPIO (all current arduino-esp32 ≤ 3.3.8):
+// When falling back to ESP32_BUS_TYPE_GPIO (arduino-esp32 3.x):
 //   begin() and end() are no-ops.  ll_parlio_bus_handle() returns NULL, so
 //   periman stores NULL as the bus handle and will never call a deinit
 //   callback when the pin is cleared — no registration is needed and
 //   arduino-esp32's own gpioDetachBus callback is left undisturbed.
 // -------------------------------------------------------------------------
 void ll_parlio_periman_begin( parlio_tx_unit_handle_t chan, bool *valid_flag ) {
-    #ifdef ESP32_BUS_TYPE_PARLIO_TX
-    perimanSetBusDeinit( LL_PARLIO_BUS_TYPE, ll_parlio_deinit_cb );
-    ll_parlio_register_instance( chan, valid_flag );
-    #else
-    ( void )chan;
-    ( void )valid_flag;
-    #endif
+    if ( ll_parlio_has_bus_type() ) {
+        perimanSetBusDeinit( ll_parlio_bus_type(), ll_parlio_deinit_cb );
+        ll_parlio_register_instance( chan, valid_flag );
+    }
 }
 
 static uint8_t s_parlio_active = 0;
@@ -643,25 +639,21 @@ void ll_parlio_count_add( int delta ) {
 }
 
 bool ll_parlio_pin_owned( uint8_t gpio, parlio_tx_unit_handle_t chan, const char *tag ) {
-    #ifdef ESP32_BUS_TYPE_PARLIO_TX
-    // dedicated bus type: the pin's bus handle is our PARLIO unit
-    ( void )tag;
-    return perimanGetPinBus( gpio, LL_PARLIO_BUS_TYPE ) == ( void * )chan;
-    #else
+    if ( ll_parlio_has_bus_type() ) {
+        // dedicated bus type: the pin's bus handle is our PARLIO unit
+        ( void )tag;
+        return perimanGetPinBus( gpio, ll_parlio_bus_type() ) == ( void * )chan;
+    }
     // GPIO fallback: the handle is NULL, so identify the pin by the extra type we set. A takeover
     // by another peripheral clears it.
-    ( void )chan;
     const char *extra = perimanGetPinBusExtraType( gpio );
-    return perimanGetPinBusType( gpio ) == LL_PARLIO_BUS_TYPE && extra && strcmp( extra, tag ) == 0;
-    #endif
+    return perimanGetPinBusType( gpio ) == ll_parlio_bus_type() && extra && strcmp( extra, tag ) == 0;
 }
 
 void ll_parlio_periman_end( parlio_tx_unit_handle_t chan ) {
-    #ifdef ESP32_BUS_TYPE_PARLIO_TX
-    ll_parlio_unregister_instance( chan );
-    #else
-    ( void )chan;
-    #endif
+    if ( ll_parlio_has_bus_type() ) {
+        ll_parlio_unregister_instance( chan );
+    }
 }
 
 #endif /* SOC_PARLIO_SUPPORTED */

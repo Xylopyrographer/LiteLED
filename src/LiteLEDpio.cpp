@@ -24,17 +24,6 @@ extern "C" {
 #include "llparlio.h"
 
 // -------------------------------------------------------------------------
-// Peripheral Manager bus type for PARLIO TX.
-// Fall back to GPIO type if the specific PARLIO type is not defined in
-// this version of arduino-esp32.
-// -------------------------------------------------------------------------
-#ifdef ESP32_BUS_TYPE_PARLIO_TX
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_PARLIO_TX
-#else
-    #define LL_PARLIO_BUS_TYPE  ESP32_BUS_TYPE_GPIO
-#endif
-
-// -------------------------------------------------------------------------
 // Constructor / Destructor
 // -------------------------------------------------------------------------
 LiteLEDpio::LiteLEDpio( led_strip_type_t led_type, bool rgbw ) {
