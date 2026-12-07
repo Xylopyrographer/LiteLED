@@ -178,6 +178,10 @@ typedef struct {
 
 // PARLIO group structs — must follow led_strip_t (parlio_lane_t embeds one)
 #if SOC_PARLIO_SUPPORTED
+// LiteLED drives the PARLIO unit 8 bits wide (one byte per clock), so a LiteLEDpioGroup has at most 8 lanes,
+// even on SoCs whose PARLIO TX unit is 16 bits wide (ESP32-C6, ESP32-P4).
+#define LL_PARLIO_MAX_LANES  ( ( PARLIO_TX_UNIT_MAX_DATA_WIDTH ) < 8 ? ( PARLIO_TX_UNIT_MAX_DATA_WIDTH ) : 8 )
+
 // Per-lane state for LiteLEDpioGroup (one entry per PARLIO bit lane)
 typedef struct {
     led_strip_t   strip;     /* pixel colour buffer and LED metadata for this lane */
@@ -520,10 +524,10 @@ class LiteLEDpioLane {
 //
 // Constraints:
 //   - All strips must use the same LED type, length and RGBW flag.
-//   - Maximum concurrent strips: PARLIO_TX_UNIT_MAX_DATA_WIDTH
-//     (8 on ESP32-C6 / ESP32-H2,  16 on ESP32-P4).
+//   - Maximum concurrent strips: LL_PARLIO_MAX_LANES (8). The PARLIO TX unit is
+//     driven 8 bits wide, although it is 16 bits wide on the ESP32-C6 and ESP32-P4.
 //   - Only one LiteLEDpioGroup instance can be active at a time
-//     (one PARLIO TX unit per group on C6 / H2).
+//     (the C5, C6, H2 and P4 each have one PARLIO TX unit).
 // ===========================================================================
 class LiteLEDpioGroup {
   public:
@@ -543,15 +547,14 @@ class LiteLEDpioGroup {
     LiteLEDpioLane &addStrip( uint8_t gpio );
 
     // @brief Register a strip on an explicit bit lane.
-    //        LANE is checked at compile time against PARLIO_TX_UNIT_MAX_DATA_WIDTH.
-    // @tparam LANE  Bit-lane index (0 … PARLIO_TX_UNIT_MAX_DATA_WIDTH-1).
+    //        LANE is checked at compile time against LL_PARLIO_MAX_LANES.
+    // @tparam LANE  Bit-lane index (0 … LL_PARLIO_MAX_LANES-1, i.e. 0 … 7).
     // @param  gpio  GPIO pin connected to the strip DIN.
     template<uint8_t LANE>
     LiteLEDpioLane &addStrip( uint8_t gpio ) {
-        static_assert( LANE < PARLIO_TX_UNIT_MAX_DATA_WIDTH,
-                       "LiteLEDpioGroup::addStrip<LANE>: lane index exceeds PARLIO "
-                       "data_width for this SoC "
-                       "(ESP32-C6/H2 max is 7; ESP32-P4 max is 15)." );
+        static_assert( LANE < LL_PARLIO_MAX_LANES,
+                       "LiteLEDpioGroup::addStrip<LANE>: lane index exceeds the "
+                       "8 lanes LiteLED drives (valid lanes are 0 to 7)." );
         return _addStrip( LANE, gpio );
     }
 
