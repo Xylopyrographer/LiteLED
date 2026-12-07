@@ -120,7 +120,7 @@ static inline void *ll_parlio_bus_handle( parlio_tx_unit_handle_t chan ) {
 
 // Maximum number of concurrently active PARLIO TX instances tracked
 // by the deinit registry.  Only used on the dedicated-type path.
-// Current hardware: ESP32-C6, H2 and P4 each have one PARLIO TX unit (SOC_PARLIO_TX_UNITS_PER_GROUP = 1).  4 is a safe ceiling.
+// Current hardware: ESP32-C5, C6, H2 and P4 each have one PARLIO TX unit (SOC_PARLIO_TX_UNITS_PER_GROUP = 1).  4 is a safe ceiling.
 #define LL_PARLIO_MAX_INSTANCES  4
 
 // Called from begin() after a successful perimanSetPinBus().

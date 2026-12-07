@@ -1,12 +1,12 @@
 # LiteLED
 
-## v3.3.1
+## v3.4.0
 
 ## What is it?
 
-LiteLED is an arduino-esp32 library for the Espressif ESP32 series of SoC's for controlling WS2812B, SK6812, APA106 and SM16703 intelligent "clockless" RGB colour LED's, and the WorldSemi WS281x family (WS2811, WS2812B, WS2813 and WS2815).
+LiteLED is an arduino-esp32 library for the Espressif ESP32 series of SoC's for controlling the WorldSemi WS281x family (WS2811, WS2812B, WS2813 and WS2815), SK6812, APA106 and SM16703 intelligent "clockless" RGB colour LED's.
 
-It provides hardware-accelerated LED control via the **RMT** peripheral or the **PARLIO** parallel-IO peripheral. Supports driving multiple LED strips, arbitrary colour orders, DMA transfers, interrupt priority, and buffer allocation to either internal RAM or PSRAM.
+It provides hardware-accelerated LED control via the **RMT** peripheral or the **PARLIO** parallel-IO peripheral. It supports driving multiple LED strips, arbitrary colour orders, DMA transfers, interrupt priority, and buffer allocation to either internal RAM or PSRAM.
 
 Both drivers can be used concurrently as supported by the SoC hardware.
 
@@ -29,30 +29,20 @@ Both drivers can be used concurrently as supported by the SoC hardware.
 **Multi-Display Support**
 
 - Up to eight LED strips can be driven independently via the RMT driver.
-- With `LiteLEDpioGroup` (PARLIO), multiple strips are driven simultaneously from a single PARLIO TX unit with synchronised output and zero per-strip CPU overhead.
+- With `LiteLEDpioGroup` (PARLIO), multiple strips are driven simultaneously from a each PARLIO TX unit with synchronized output and zero per-strip CPU overhead.
 
-**PARLIO Driver**
+**Parallel IO (PARLIO) Driver**
 
 - `LiteLEDpio`: PARLIO-based single-strip driver, API-identical to `LiteLED`. Switch drivers with a single type change.
-- `LiteLEDpioGroup`: Multi-strip PARLIO driver. Register up to 16 strips on independent bit-lanes; all displays are updated in single DMA transfer. Ideal for synchronized LED matrix or multi-zone setups.
+- `LiteLEDpioGroup`: Multi-strip PARLIO driver. Register up to 8 strips on independent bit-lanes; all displays are updated in single DMA transfer. Ideal for synchronized LED matrix or multi-zone setups.
 
 **Configurable Color Order**
 
 - Though the RGB colour order for the supported LED types is supposed to be standard, some are not. The library lets you set any R, G, and B colour order for any LED type to manage those cases. No need to modify colour definitions in the sketch.
 
-**WorldSemi WS281x**
-
-- `LED_STRIP_WS281XV7` uses the timing recommended by WorldSemi for the WS281x family (T0H 325 ns, T0L 925 ns), with T1 and reset values that lie inside the data sheet windows of the WS2811, WS2812B, WS2813 and WS2815 parts.
-- Works with the RMT and PARLIO drivers, including `LiteLEDpioGroup`.
-- See the `ws281xv7` example.
-
-**LED types and timing**
-
-- The timing of an existing LED type does not change between releases. When a data sheet shows a type's timing is a poor fit, a new type is added with `R2` appended (for example `LED_STRIP_APA106R2`, the APA106 data sheet timing for both drivers) and the original is left alone. `R` stands for LiteLED's own revision of a type; `V` in a name such as `LED_STRIP_WS281XV7` always means an OEM data sheet version. See *Choosing an LED type* in *Using LiteLED.md*.
-
 **Custom LED Timing**
 
-- For an LED type that isn't one of the built-in types, supply your own T0H, T0L, T1H, T1L and reset timing.
+- For an LED type that isn't one of the built-in types, you can supply your own T0H, T0L, T1H, T1L and reset timing.
 - Works with both the RMT driver (25 ns tick by default) and the PARLIO driver (clock chosen automatically to meet a tolerance you set).
 - See *Custom LED Timing* in *Using LiteLED.md*, and the `custom_timing` example.
 
@@ -93,6 +83,7 @@ LiteLED has been tested on the following SoC's:
 * ESP32-C6
 * ESP32-S2
 * ESP32-S3
+* ESP32-P4
 
 Would appreciate feedback on use of this library on other models.
 
@@ -125,29 +116,28 @@ The table below summarizes compatibility of the RMT driver with arduino-esp32 co
 
 1. Not compatible.
 2. Requires the `-DESP32_ARDUINO_NO_RGB_BUILTIN` workaround discussed on the arduino-esp32 GitHub site [here](https://github.com/espressif/arduino-esp32/pull/9941) and as shown in the example [here](https://github.com/espressif/arduino-esp32/tree/master/libraries/ESP32/examples/RMT/Legacy_RMT_Driver_Compatible).
-3. Fully compatible. **But highly recommend using v3+**.
-4. At the time of writing, arduino-esp32 core v4 is in alpha but as it is based on  esp-idf v6, LiteLED version 3.2.0 is required at minimum.
-
+3. Fully compatible. *But highly recommend using v3+*.
+4. arduino-esp32 core 4.0.0 is based on esp-idf v6, so LiteLED version 3.2.0 is required at minimum. LiteLED 3.4.0 or later is recommended with 4.0.0.
 
 #### PARLIO driver
 
-The PARLIO-based driver requires arduino-esp32 core ≥ 3.1.0 on a PARLIO-capable SoC (at time of writing: ESP32-C6, ESP32-H2, ESP32-P4 and later). This is the same minimum as the rest of the library for core v3; there is no additional constraint introduced by the PARLIO driver itself.
+The PARLIO-based driver requires arduino-esp32 core ≥ 3.1.0 on a PARLIO-capable SoC (at time of writing: ESP32-C5, ESP32-C6, ESP32-H2, ESP32-P4). This is the same minimum as the rest of the library for core v3; there is no additional constraint introduced by the PARLIO driver itself.
 
 The PARLIO driver is unaffected by the RMT-specific compatibility issues listed in the table above.
 
+From LiteLED 3.4.0 on, using arduino-esp32 4.0.0 and later, the PARLIO driver registers its pins with the Peripheral Manager under the dedicated PARLIO bus type, introduced in core 4.0.0, so a strip is invalidated when another peripheral takes its pin. On 3.x cores the GPIO bus type is used as before.
+
 ---
 
-## Breaking Change
+## Breaking Changes
 
-As the underlying method of using the RMT peripheral was completely redone starting with arduino-esp32 core version 3.0.0, this has caused a breaking change in the method used to declare the LiteLED object starting at LiteLED version 2.0.0.
+Refer to the Release notes for detail on any breaking changes.
 
 ---
 
 ## API Document
 
-The API information has been moved to a new *Using LiteLED.md* document.
-
-It can be found in the same place as this README.md file.
+Detailed API information can be found in *Using LiteLED.md*.
 
 ---
 
@@ -168,100 +158,7 @@ For issues, feature requests, or contributions, please visit the library reposit
 
 ## Version History
 
-### v3.3.1
-
-- Fix: `LED_STRIP_SK6812` sends its v3.2.0 timing again. v3.3.0 changed its 1-bit and reset timing (1-bit period 1.0 µs, below the data sheet's 1.2 µs minimum; reset 90 µs). The type now has its own constants.
-- Feat: Add `LED_STRIP_APA106R2`, the APA106 data sheet timing for the RMT and PARLIO drivers. `LED_STRIP_APA106` is unchanged.
-- Policy: existing LED types keep their timing; a data sheet correction is a new `R2` type.
-- Fix: after another peripheral took a strip's pin, the RMT channel or PARLIO unit stayed allocated, so repeated takeovers exhausted them. `begin()` and the destructor now release it, and a freed strip no longer clears a pin another peripheral owns.
-- Fix: `LiteLEDpio::getActiveInstanceCount()` always returned 0; it now counts `LiteLEDpio` strips and `LiteLEDpioGroup` groups.
-
-### v3.3.0
-
-- Feat: Add `LED_STRIP_WS281XV7`, a built-in type for the WorldSemi WS281x family using the timing from the WS2812B V7 data sheet (T0 325/925 ns, T1 625/625 ns, reset 400 µs). Works with `LiteLED`, `LiteLEDpio` and `LiteLEDpioGroup`.
-- Add `ws281xv7` example.
-- Feat: Custom LED timing: `LED_STRIP_CUSTOM`, `ll_custom_timing_t` and a `LiteLED( timing, order, rgbw )` constructor for the RMT driver.
-- Feat: Custom LED timing for the PARLIO driver: `LiteLEDpio( timing, order, rgbw )`. The PARLIO clock and samples per bit are chosen automatically to meet `parlio_tolerance_ns`. Not supported by `LiteLEDpioGroup`.
-- Change: The PARLIO encoder now works from per-phase sample counts rather than a fixed 3-sample pattern. The timing of the built-in LED types is unchanged.
-- Add `custom_timing` example.
-
-### v3.2.0
-
-- Fix: Remdiate breaking changes introduced by esp-idf v6.
-- Feat: Add LiteLED library version macros.
-- Feat: Add LiteLED libray version to the debug dump reports. 
-
-### v3.1.2
-
-- Fix: Add missing PARLIO back end integration with the arduino-esp32 Peripheral Manager.
-
-### v3.1.1
-
-- Fix: The library was incorrectly invoking the PARLIO driver for SOC's without that peripheral.
-
-### v3.1.0
-
-- Feat: Add `LiteLEDpio` class — PARLIO-backed LED strip driver for SoCs with `SOC_PARLIO_SUPPORTED` (ESP32-C6, ESP32-H2, ESP32-P4). API-identical to `LiteLED`; switch drivers by changing one type declaration.
-- Feat: Add `LiteLEDpioGroup` and `LiteLEDpioLane` classes — drive up to 8 independent LED strips simultaneously from a single PARLIO TX unit using per-bit-lane DMA encoding. Single `show()` transmits all lanes in lock-step.
-- Feat: Add example sketches showing use of the PARLIO driver.
-
-
-### v3.0.1
-
-- Fix. Improve robustness of Peripheral Manager integration.
-
-### v3.0.0
-
-- Feat: Add support for RMT DMA on compatible chips.
-- Feat: Add support for using PSRAM for the LED buffer.
-- Feat: Add ability to set the RMT interrupt priority where supported by the arduino-esp32 core.
-- Feat: Add integration with the arduino-esp32 Peripheral Manager.
-- Feat: Add multiple initialization options with `begin()` overloads
-- Feat: Add enhanced error handling and validation.
-- Feat: Add static utility methods for GPIO checking
-- Fix. Greatly improved handling of multiple strips.
-- Fix. Debug logging levels are a bit less aggressive. Refer to the *Logging* section in the *Using LiteLED.md* document.
-- Fix. The usual kind of fixes applied after spending too many late hours working on previous versions.
-- Fix: gobs of architectural changes to the files that make up the library.
-- Doc: Create separate *Using LiteLED.md* document.
-- Doc: Update this document.
-
-### v2.0.2
-
-- Improved performance when concurrently driving multiple strips.
-- The `library.properties` file is correctly updated to reflect this version. Missed doing that last time so v2.0.1 was never found by most everyone. My bad.
-
-### v2.0.1
-
-- Bug fix. Driving multiple strips now works as expected.
-
-### v2.0.0
-
-- Significant rewrite bringing compatibility with arduino-esp32 core version 3.1+. Refer to the *Compatibility* section above.
-- **There is a breaking change with this release.** Refer to the *Breaking Change* section above.
-- Added new `begin()` method to:
-    - support RMT DMA access if available in the ESP32 model.
-    - set the interrupt priority for the RMT driver.
-- Added `fillRandom()` method to fill the strip with random colours.
-- Added `setOrder()` method to set a custom LED colour order.
-- Added `resetOrder()` method to reset the LED colour order to its default.
-- Improved error checking and reporting.
-
-### v1.2.1
-
-- Bug fix: `setPixels()`, with `crgb_t` data, would not flush the buffer to the LED's when the parameter `show` was `true`.
-- Bug fix: `setPixels()`, with `rgb_t` data, would always start at `0` regardless of the `start` value provided.
-
-### v1.2.0
-
-- add method to get the brightness value of the strip.
-
-### v1.1.0
-
-- add methods to get the colour of a LED in the strip.
-
-### v1.0.0
-- initial release.
+Refer to the release notes.
 
 ---
 
