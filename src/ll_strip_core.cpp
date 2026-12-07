@@ -354,8 +354,8 @@ void led_strip_debug_dump( led_strip_t *strip ) {
         log_printf( "    led_encoder chunk size: %d\n", strip->stripCfg.led_encoder_cfg.min_chunk_size );
         log_printf( "    -----------------------------------------\n" );
         log_printf( "    led color order: %s\n", col_ord[ ll_strip_params( strip ).order ] );
-        log_printf( "    led custom color order: %s\n", col_ord[ custom_color_order ] );
-        log_printf( "    led use custom color order: %s\n", use_custom_color_order ? "true" : "false" );
+        log_printf( "    led custom color order: %s\n", col_ord[ strip->custom_order ] );
+        log_printf( "    led use custom color order: %s\n", strip->use_custom_order ? "true" : "false" );
         log_printf( "    -----------------------------------------\n" );
         log_printf( "    interrupt priority status (total active: %d):\n", ll_active_channels );
         for ( int i = 0; i < LL_MAX_PRIORITY_ATTEMPTS; i++ ) {

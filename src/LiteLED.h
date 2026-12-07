@@ -9,7 +9,7 @@
 // version defines - update these when making a new release
 #define LITELED_VERSION_MAJOR 3
 #define LITELED_VERSION_MINOR 3
-#define LITELED_VERSION_PATCH 1
+#define LITELED_VERSION_PATCH 2
 
 // do not change the following 4 macros - these are used to construct the version string and number from the major, minor and patch defines above
 #define _LL_STR(x)          #x
@@ -172,6 +172,8 @@ typedef struct {
     parlio_led_params_t pio = {};   /* PARLIO timing + colour order; used only when type >= LED_STRIP_WS281XV7 */
     uint32_t resolution_hz = 0;     /* RMT tick rate; 0 = library default (10 MHz table types) */
     esp_err_t timing_err = ESP_OK;  /* result of custom timing validation, reported by begin() */
+    color_order_t custom_order = ORDER_GRB;  /* colour order set with setOrder() for this strip only; used when use_custom_order is true */
+    bool use_custom_order = false;  /* false: use the order of the LED type (ll_strip_params()) */
 } led_strip_t;
 
 // PARLIO group structs — must follow led_strip_t (parlio_lane_t embeds one)
