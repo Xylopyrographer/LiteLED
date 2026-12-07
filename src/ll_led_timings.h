@@ -261,10 +261,6 @@ static inline void ll_apply_preset_rmt( led_strip_t &s ) {
     }
 }
 
-// Color order management
-static color_order_t custom_color_order = ORDER_GRB;
-static bool use_custom_color_order = false;
-
 // -------------------------------------------------------------------------
 // PARLIO timing parameters
 // -------------------------------------------------------------------------

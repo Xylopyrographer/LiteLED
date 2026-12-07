@@ -32,7 +32,7 @@ esp_err_t led_strip_set_pixel( led_strip_t *strip, size_t num, rgb_t color ) {
         return ESP_ERR_INVALID_ARG;
     }
 
-    color_order_t order = use_custom_color_order ? custom_color_order : ll_strip_params( strip ).order;
+    color_order_t order = strip->use_custom_order ? strip->custom_order : ll_strip_params( strip ).order;
     size_t idx = num * COLOR_SIZE( strip );
 
     switch ( order ) {
@@ -108,7 +108,7 @@ rgb_t led_strip_get_pixel( led_strip_t *strip, size_t num ) {
     }
 
     size_t idx = num * COLOR_SIZE( strip );
-    color_order_t order = use_custom_color_order ? custom_color_order : ll_strip_params( strip ).order;
+    color_order_t order = strip->use_custom_order ? strip->custom_order : ll_strip_params( strip ).order;
 
     switch ( order ) {
         case ORDER_RGB:
@@ -224,20 +224,26 @@ esp_err_t led_strip_clear( led_strip_t *strip, size_t num_bytes ) {
 }
 
 esp_err_t led_strip_set_color_order( led_strip_t *strip, color_order_t led_order ) {
-    /* Sets the color order of the LED's in the strip */
-    custom_color_order = led_order;
-    use_custom_color_order = true;
-    log_d( "Setting a custom color order to: %s.", col_ord[ custom_color_order ] );
-    log_d( "Custom color order now set to: %s.", use_custom_color_order ? "true" : "false" );
+    /* Sets the color order of the LED's in this strip only */
+    if ( !strip ) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    strip->custom_order = led_order;
+    strip->use_custom_order = true;
+    log_d( "Setting a custom color order to: %s.", col_ord[ strip->custom_order ] );
+    log_d( "Custom color order now set to: %s.", strip->use_custom_order ? "true" : "false" );
     return ESP_OK;
 }
 
 esp_err_t led_strip_set_default_color_order( led_strip_t *strip ) {
     /* Sets the color order of the LED's in the strip to the value defined by the LED type parameters */
-    custom_color_order = ll_strip_params( strip ).order;
-    use_custom_color_order = false;
-    log_d( "Setting the color order to its default: %s.", col_ord[ custom_color_order ] );
-    log_d( "Custom color order now set to: %s.", use_custom_color_order ? "true" : "false" );
+    if ( !strip ) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    strip->custom_order = ll_strip_params( strip ).order;
+    strip->use_custom_order = false;
+    log_d( "Setting the color order to its default: %s.", col_ord[ strip->custom_order ] );
+    log_d( "Custom color order now set to: %s.", strip->use_custom_order ? "true" : "false" );
     return ESP_OK;
 }
 
